@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-11-29
+
 ### Fixed
 - **Windows: every cache write failed** (#20). `_write_restricted` used
   `os.O_NOFOLLOW`, which does not exist on Windows, and opened the temp

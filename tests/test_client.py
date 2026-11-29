@@ -295,6 +295,16 @@ def _no_wait_client() -> EdinetClient:
     return client
 
 
+def _backoff_delays(mock_sleep: AsyncMock) -> list[float]:
+    """Retry backoff sleeps only.
+
+    ``asyncio.sleep`` is patched module-wide, so the rate limiter's own
+    sub-millisecond sleeps are recorded too when the clock is coarse
+    (Windows). Backoff delays are always >= 1s.
+    """
+    return [call.args[0] for call in mock_sleep.call_args_list if call.args[0] >= 1]
+
+
 class TestRetryLogic:
     """Tests for _request_with_retry exponential backoff."""
 
@@ -321,7 +331,7 @@ class TestRetryLogic:
         result = await client._get_json("https://example.com/test", {})
         assert result == {"ok": True}
         assert client._http.get.call_count == 2
-        mock_sleep.assert_called_once_with(1)  # 2^0 = 1s
+        assert _backoff_delays(mock_sleep) == [1]  # 2^0 = 1s
 
     @patch("edinet_mcp.client.asyncio.sleep", new_callable=AsyncMock)
     async def test_retry_on_429(self, mock_sleep: AsyncMock) -> None:
@@ -348,7 +358,7 @@ class TestRetryLogic:
             await client._get_json("https://example.com/test", {})
         # 1 initial + 2 retries = 3 total
         assert client._http.get.call_count == 3
-        assert mock_sleep.call_count == 2
+        assert len(_backoff_delays(mock_sleep)) == 2
 
     @patch("edinet_mcp.client.asyncio.sleep", new_callable=AsyncMock)
     async def test_retry_on_timeout(self, mock_sleep: AsyncMock) -> None:
@@ -394,8 +404,7 @@ class TestRetryLogic:
         with pytest.raises(httpx.HTTPError):
             await client._get_json("https://example.com/test", {})
 
-        delays = [call.args[0] for call in mock_sleep.call_args_list]
-        assert delays == [1, 2, 4]
+        assert _backoff_delays(mock_sleep) == [1, 2, 4]
 
     def test_retryable_status_codes(self) -> None:
         """Verify the set of retryable status codes."""

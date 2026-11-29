@@ -3,15 +3,20 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 from typing import TYPE_CHECKING
+
+import pytest
 
 from edinet_mcp._cache import DiskCache
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
+posix_only = pytest.mark.skipif(
+    sys.platform == "win32", reason="POSIX permission bits are not enforced on Windows"
+)
 
 
 class TestDiskCache:
@@ -44,6 +49,7 @@ class TestDiskCache:
         cache.clear()
         assert cache.get_json("ns", {"k": "v"}) is None
 
+    @posix_only
     def test_file_permissions(self, tmp_path: Path) -> None:
         cache = DiskCache(tmp_path)
         path = cache.put_json("ns", {"k": "v"}, {"data": 1})
@@ -126,6 +132,7 @@ class TestAtomicWrites:
         leftovers = [p for p in path.parent.iterdir() if p.name != path.name]
         assert leftovers == []
 
+    @posix_only
     def test_file_permissions_restricted(self, tmp_path: Path) -> None:
         cache = DiskCache(tmp_path)
         path = cache.put_file("docs", {"k": 1}, b"data", suffix=".zip")
@@ -156,21 +163,29 @@ class TestPortableOpenFlags:
         path = cache.put_file("ns", {"k": "v"}, b"data", suffix=".zip")
         assert path.read_bytes() == b"data"
 
-    def test_binary_flag_used_when_available(
+    def test_bytes_round_trip_unchanged(self, tmp_path: Path) -> None:
+        """LF bytes must not become CRLF (the Windows text-mode default)."""
+        cache = DiskCache(tmp_path)
+        payload = b"PK\x05\x06\n\r\n\x00" * 64
+        path = cache.put_file("ns", {"k": "v"}, payload, suffix=".zip")
+        assert path.read_bytes() == payload
+
+    def test_binary_flag_passed_when_platform_defines_it(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        fake_o_binary = 0x8000
+        real_o_binary = getattr(os, "O_BINARY", None)
+        o_binary = real_o_binary if real_o_binary is not None else 0x8000
         seen: list[int] = []
         real_open = os.open
 
         def spy_open(path: str, flags: int, mode: int = 0o777) -> int:
             seen.append(flags)
-            return real_open(path, flags & ~fake_o_binary, mode)
+            if real_o_binary is None:
+                flags &= ~o_binary  # the fake flag means nothing to this OS
+            return real_open(path, flags, mode)
 
-        monkeypatch.setattr(os, "O_BINARY", fake_o_binary, raising=False)
+        monkeypatch.setattr(os, "O_BINARY", o_binary, raising=False)
         monkeypatch.setattr(os, "open", spy_open)
         cache = DiskCache(tmp_path)
-        payload = b"PK\x05\x06\n\r\n\x00"
-        path = cache.put_file("ns", {"k": "v"}, payload, suffix=".zip")
-        assert seen and all(flags & fake_o_binary for flags in seen)
-        assert path.read_bytes() == payload
+        cache.put_file("ns", {"k": "v"}, b"data", suffix=".zip")
+        assert seen and all(flags & o_binary for flags in seen)

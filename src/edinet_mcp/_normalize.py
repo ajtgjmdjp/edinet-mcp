@@ -257,7 +257,7 @@ def get_taxonomy_labels(
 
         >>> from edinet_mcp import get_taxonomy_labels
         >>> labels = get_taxonomy_labels("income_statement")
-        >>> labels[0]
+        >>> next(item for item in labels if item["id"] == "revenue")
         {'id': 'revenue', 'label': '売上高', 'label_en': 'Revenue'}
     """
     taxonomy = _load_taxonomy()

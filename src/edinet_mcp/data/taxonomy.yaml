@@ -10,6 +10,88 @@
 #   3. Place it in the correct display order position
 
 income_statement:
+  # Banking (銀行・信託業). Element names follow the FSA 2026 EDINET
+  # taxonomy account list. Banks report 経常収益 instead of 売上高, so these
+  # items have their own bank_ ids. 経常利益 and the lines below it use the
+  # shared entries further down (ordinary_income, income_before_tax, ...).
+  - id: bank_ordinary_revenue
+    label: 経常収益
+    label_en: Ordinary Revenue (Bank)
+    elements:
+      - OrdinaryIncomeBNK
+
+  - id: bank_interest_income
+    label: 資金運用収益
+    label_en: Interest Income (Bank)
+    elements:
+      - InterestIncomeOIBNK
+
+  - id: bank_fees_and_commissions_income
+    label: 役務取引等収益
+    label_en: Fees and Commissions Income (Bank)
+    elements:
+      - FeesAndCommissionsOIBNK
+
+  - id: bank_trust_fees
+    label: 信託報酬
+    label_en: Trust Fees (Bank)
+    elements:
+      - TrustFeesBNK
+
+  - id: bank_other_operating_income
+    label: その他業務収益
+    label_en: Other Operating Income (Bank)
+    elements:
+      - OtherOrdinaryIncomeOIBNK
+
+  - id: bank_other_ordinary_income
+    label: その他経常収益
+    label_en: Other Ordinary Income (Bank)
+    elements:
+      - OtherIncomeOIBNK
+
+  - id: bank_ordinary_expenses
+    label: 経常費用
+    label_en: Ordinary Expenses (Bank)
+    elements:
+      - OrdinaryExpensesBNK
+
+  - id: bank_interest_expenses
+    label: 資金調達費用
+    label_en: Interest Expenses (Bank)
+    elements:
+      - InterestExpensesOEBNK
+
+  - id: bank_fees_and_commissions_expenses
+    label: 役務取引等費用
+    label_en: Fees and Commissions Expenses (Bank)
+    elements:
+      - FeesAndCommissionsPaymentsOEBNK
+
+  - id: bank_other_operating_expenses
+    label: その他業務費用
+    label_en: Other Operating Expenses (Bank)
+    elements:
+      - OtherOrdinaryExpensesOEBNK
+
+  - id: bank_general_and_administrative_expenses
+    label: 営業経費
+    label_en: General and Administrative Expenses (Bank)
+    elements:
+      - GeneralAndAdministrativeExpensesOEBNK
+
+  - id: bank_other_ordinary_expenses
+    label: その他経常費用
+    label_en: Other Ordinary Expenses (Bank)
+    elements:
+      - OtherExpensesOEBNK
+
+  - id: bank_provision_for_loan_losses
+    label: 貸倒引当金繰入額
+    label_en: Provision for Loan Losses (Bank)
+    elements:
+      - ProvisionOfAllowanceForLoanLossesOEBNK
+
   - id: revenue
     label: 売上高
     label_en: Revenue

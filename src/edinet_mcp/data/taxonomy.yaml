@@ -32,6 +32,12 @@ income_statement:
     elements:
       - FeesAndCommissionsOIBNK
 
+  - id: bank_trading_income
+    label: 特定取引収益
+    label_en: Trading Income (Bank)
+    elements:
+      - TradingIncomeOIBNK
+
   - id: bank_trust_fees
     label: 信託報酬
     label_en: Trust Fees (Bank)
@@ -67,6 +73,12 @@ income_statement:
     label_en: Fees and Commissions Expenses (Bank)
     elements:
       - FeesAndCommissionsPaymentsOEBNK
+
+  - id: bank_trading_expenses
+    label: 特定取引費用
+    label_en: Trading Expenses (Bank)
+    elements:
+      - TradingExpensesOEBNK
 
   - id: bank_other_operating_expenses
     label: その他業務費用

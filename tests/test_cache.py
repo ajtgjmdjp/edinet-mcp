@@ -11,6 +11,8 @@ from edinet_mcp._cache import DiskCache
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
+
 
 class TestDiskCache:
     def test_put_and_get_json(self, tmp_path: Path) -> None:
@@ -141,3 +143,34 @@ class TestAtomicWrites:
         expected.symlink_to(victim)
         cache.put_file("docs", {"k": 2}, b"overwritten", suffix=".zip")
         assert victim.read_text() == "original"
+
+
+class TestPortableOpenFlags:
+    """Windows has no os.O_NOFOLLOW and opens files in text mode by default."""
+
+    def test_write_works_without_o_nofollow(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        monkeypatch.delattr(os, "O_NOFOLLOW", raising=False)
+        cache = DiskCache(tmp_path)
+        path = cache.put_file("ns", {"k": "v"}, b"data", suffix=".zip")
+        assert path.read_bytes() == b"data"
+
+    def test_binary_flag_used_when_available(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        fake_o_binary = 0x8000
+        seen: list[int] = []
+        real_open = os.open
+
+        def spy_open(path: str, flags: int, mode: int = 0o777) -> int:
+            seen.append(flags)
+            return real_open(path, flags & ~fake_o_binary, mode)
+
+        monkeypatch.setattr(os, "O_BINARY", fake_o_binary, raising=False)
+        monkeypatch.setattr(os, "open", spy_open)
+        cache = DiskCache(tmp_path)
+        payload = b"PK\x05\x06\n\r\n\x00"
+        path = cache.put_file("ns", {"k": "v"}, payload, suffix=".zip")
+        assert seen and all(flags & fake_o_binary for flags in seen)
+        assert path.read_bytes() == payload

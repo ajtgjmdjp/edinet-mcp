@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Bank income statement items** (#12). 15 `bank_` entries at the top of
+  `income_statement` (経常収益, 資金運用収益, 特定取引収益, 経常費用, 営業経費 and others),
+  mapped to the `BNK`, `OIBNK` and `OEBNK` elements in the FSA 2026 EDINET
+  taxonomy account list. 経常利益 and the lines below it keep using the
+  shared entries.
+
+### Changed
+- `get_taxonomy_labels("income_statement")[0]` is now the bank item
+  `bank_ordinary_revenue` (経常収益), not `revenue` (売上高).
+
 ## [0.9.1] - 2026-11-29
 
 ### Fixed

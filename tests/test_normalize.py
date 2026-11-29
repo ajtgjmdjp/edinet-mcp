@@ -417,13 +417,70 @@ class TestStatementDataAccess:
         assert data.labels == []
 
 
+class TestBankIncomeStatement:
+    def test_bank_items_normalized(self) -> None:
+        taxonomy = _load_taxonomy()
+        raw = [
+            {"element": "OrdinaryIncomeBNK", "value": 120000, "context": "CurrentYearDuration"},
+            {"element": "OrdinaryIncomeBNK", "value": 110000, "context": "PriorYearDuration"},
+            {"element": "InterestIncomeOIBNK", "value": 70000, "context": "CurrentYearDuration"},
+            {"element": "OrdinaryExpensesBNK", "value": 90000, "context": "CurrentYearDuration"},
+            {
+                "element": "GeneralAndAdministrativeExpensesOEBNK",
+                "value": 50000,
+                "context": "CurrentYearDuration",
+            },
+            {"element": "OrdinaryIncome", "value": 30000, "context": "CurrentYearDuration"},
+        ]
+        result = _normalize_items(raw, "income_statement", taxonomy)
+        by_label = {r["科目"]: r for r in result}
+
+        assert by_label["経常収益"]["当期"] == 120000
+        assert by_label["経常収益"]["前期"] == 110000
+        assert by_label["資金運用収益"]["当期"] == 70000
+        assert by_label["経常費用"]["当期"] == 90000
+        assert by_label["営業経費"]["当期"] == 50000
+        # 経常利益 uses the shared entry, not a bank-specific one
+        assert by_label["経常利益"]["当期"] == 30000
+
+    def test_bank_interest_income_separate_from_non_operating(self) -> None:
+        taxonomy = _load_taxonomy()
+        raw = [
+            {"element": "InterestIncomeOIBNK", "value": 70000, "context": "Current"},
+            {"element": "InterestIncome", "value": 300, "context": "Current"},
+        ]
+        result = _normalize_items(raw, "income_statement", taxonomy)
+        by_label = {r["科目"]: r for r in result}
+        assert by_label["資金運用収益"]["当期"] == 70000
+        assert by_label["受取利息"]["当期"] == 300
+
+    def test_bank_items_lead_income_statement(self) -> None:
+        ids = [item["id"] for item in get_taxonomy_labels("income_statement")]
+        bank_ids = [i for i in ids if i.startswith("bank_")]
+        assert bank_ids, "expected bank_ items in income_statement"
+        assert ids[: len(bank_ids)] == bank_ids
+
+    def test_bank_labels_do_not_clash(self) -> None:
+        """Bank labels must not reuse an existing Japanese or English label."""
+        taxonomy = _load_taxonomy()
+        items = [item for stmt in taxonomy.values() for item in stmt]
+        bank = [item for item in items if item["id"].startswith("bank_")]
+        others = [item for item in items if not item["id"].startswith("bank_")]
+        other_ja = {item["label"] for item in others}
+        other_en = {item["label_en"].lower() for item in others}
+        for item in bank:
+            assert item["label"] not in other_ja, item["id"]
+            assert item["label_en"].lower() not in other_en, item["id"]
+        assert len({item["label"] for item in bank}) == len(bank)
+
+
 class TestGetTaxonomyLabels:
     def test_income_statement(self) -> None:
         labels = get_taxonomy_labels("income_statement")
         assert len(labels) > 0
-        assert labels[0]["label"] == "売上高"
-        assert labels[0]["label_en"] == "Revenue"
-        assert labels[0]["id"] == "revenue"
+        by_id = {item["id"]: item for item in labels}
+        assert by_id["revenue"]["label"] == "売上高"
+        assert by_id["revenue"]["label_en"] == "Revenue"
 
     def test_balance_sheet(self) -> None:
         labels = get_taxonomy_labels("balance_sheet")

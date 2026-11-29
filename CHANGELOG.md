@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Windows: every cache write failed** (#20). `_write_restricted` used
+  `os.O_NOFOLLOW`, which does not exist on Windows, and opened the temp
+  file without `os.O_BINARY`, so Windows rewrote LF as CRLF and corrupted
+  cached ZIP files. Both flags are now applied only where the platform
+  defines them.
+
 ## [0.9.0] - 2026-08-23
 
 ### Added

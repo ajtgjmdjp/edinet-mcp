@@ -115,11 +115,17 @@ def _write_restricted(path: Path, data: bytes) -> None:
     JSON/ZIP data, and a crashed writer leaves the old entry intact.
     """
     tmp_path = path.parent / f".{path.name}.tmp-{os.getpid()}"
-    fd = os.open(
-        str(tmp_path),
-        os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
-        stat.S_IRUSR | stat.S_IWUSR,
+    # O_NOFOLLOW is POSIX-only and O_BINARY is Windows-only. Without
+    # O_BINARY, Windows opens the descriptor in text mode and rewrites
+    # every LF as CRLF, which corrupts cached ZIP files.
+    flags = (
+        os.O_WRONLY
+        | os.O_CREAT
+        | os.O_EXCL
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_BINARY", 0)
     )
+    fd = os.open(str(tmp_path), flags, stat.S_IRUSR | stat.S_IWUSR)
     try:
         view = memoryview(data)
         while view:

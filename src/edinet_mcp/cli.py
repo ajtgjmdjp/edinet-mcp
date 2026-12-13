@@ -1,10 +1,11 @@
 """Command-line interface for edinet-mcp.
 
-Provides six commands:
+Provides seven commands:
 - ``edinet-mcp search``: Search for companies
 - ``edinet-mcp statements``: Fetch financial statements
 - ``edinet-mcp screen``: Screen and compare financial metrics
 - ``edinet-mcp diff``: Compare financial statements across two periods
+- ``edinet-mcp narrative``: Fetch qualitative narrative sections (事業等のリスク, MD&A)
 - ``edinet-mcp test``: Test API key and connectivity
 - ``edinet-mcp serve``: Start the MCP server
 """
@@ -19,11 +20,13 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 
 import click
 
+from edinet_mcp._narrative import NARRATIVE_SECTIONS
+
 if TYPE_CHECKING:
     from types import FrameType
 
     from edinet_mcp._diff import DiffResult
-    from edinet_mcp.models import Company, FinancialStatement
+    from edinet_mcp.models import Company, FinancialStatement, NarrativeSection
 from loguru import logger
 
 
@@ -399,6 +402,61 @@ def diff(
         return
 
     _display_diff_table(result)
+
+
+@cli.command()
+@click.option("--edinet-code", "-c", required=True, help="EDINET code (e.g. E02144).")
+@click.option(
+    "--section",
+    "-s",
+    required=True,
+    type=click.Choice(sorted(NARRATIVE_SECTIONS)),
+    help="Narrative section to fetch.",
+)
+@click.option(
+    "--period",
+    "-p",
+    default=None,
+    help="Filing year / 提出年 (e.g. 2025 for FY2024 of March-closing companies).",
+)
+@click.option("--json-output", "-j", "as_json", is_flag=True, help="Output as JSON.")
+def narrative(edinet_code: str, section: str, period: str | None, as_json: bool) -> None:
+    """Fetch a qualitative narrative section from an annual report.
+
+    Sections include business_risks (事業等のリスク), mdna (MD&A),
+    business_policy (経営方針), description_of_business,
+    corporate_governance, and research_and_development.
+
+    Examples:
+
+        edinet-mcp narrative -c E02144 -s business_risks
+
+        edinet-mcp narrative -c E02144 -s mdna -p 2025 --json-output
+    """
+    from edinet_mcp.client import EdinetClient
+
+    async def _run() -> NarrativeSection | None:
+        async with EdinetClient() as client:
+            return await client.get_narrative(edinet_code, section, period=period)
+
+    try:
+        result = asyncio.run(_run())
+    except ValueError as e:
+        click.echo(f"Error: {e}", err=True)
+        sys.exit(1)
+
+    if result is None:
+        click.echo(f"No {section} section found in the filing.", err=True)
+        sys.exit(1)
+
+    if as_json:
+        click.echo(json.dumps(result.model_dump(mode="json"), ensure_ascii=False, indent=2))
+        return
+
+    click.echo(
+        f"Filing: {result.doc_id} | Filed: {result.filing_date} | Section: {result.section}\n"
+    )
+    click.echo(result.text)
 
 
 def _check_api_key() -> bool:

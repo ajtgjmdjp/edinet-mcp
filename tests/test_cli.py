@@ -263,3 +263,74 @@ class TestVerboseFlag:
         runner = CliRunner()
         result = runner.invoke(cli, ["--verbose", "--help"])
         assert result.exit_code == 0
+
+
+@patch("edinet_mcp.client.EdinetClient")
+class TestNarrativeCommand:
+    def _make_section(self):
+        import datetime
+
+        from edinet_mcp.models import NarrativeSection
+
+        return NarrativeSection(
+            section="business_risks",
+            element="BusinessRisksTextBlock",
+            text="為替変動リスクがあります。",
+            context_ref="CurrentYearInstant",
+            doc_id="S100TEST",
+            filing_date=datetime.date(2025, 6, 25),
+        )
+
+    def test_narrative_basic(self, mock_cls):
+        mock_cls.return_value = _async_client_mock(get_narrative=self._make_section())
+        runner = CliRunner()
+        result = runner.invoke(cli, ["narrative", "-c", "E02144", "-s", "business_risks"])
+        assert result.exit_code == 0
+        assert "business_risks" in result.output
+        assert "為替変動リスクがあります。" in result.output
+
+    def test_narrative_json_output(self, mock_cls):
+        mock_cls.return_value = _async_client_mock(get_narrative=self._make_section())
+        runner = CliRunner()
+        result = runner.invoke(
+            cli, ["narrative", "-c", "E02144", "-s", "business_risks", "--json-output"]
+        )
+        assert result.exit_code == 0
+        data = json.loads(result.output)
+        assert data["section"] == "business_risks"
+        assert data["doc_id"] == "S100TEST"
+        assert data["filing_date"] == "2025-06-25"
+
+    def test_narrative_period_passed_through(self, mock_cls):
+        instance = _async_client_mock(get_narrative=self._make_section())
+        mock_cls.return_value = instance
+        runner = CliRunner()
+        result = runner.invoke(cli, ["narrative", "-c", "E02144", "-s", "mdna", "-p", "2025"])
+        assert result.exit_code == 0
+        instance.get_narrative.assert_awaited_once_with("E02144", "mdna", period="2025")
+
+    def test_narrative_not_found(self, mock_cls):
+        mock_cls.return_value = _async_client_mock(get_narrative=None)
+        runner = CliRunner()
+        result = runner.invoke(cli, ["narrative", "-c", "E02144", "-s", "business_risks"])
+        assert result.exit_code != 0
+        assert "No business_risks section found" in result.output
+
+    def test_narrative_invalid_section(self, mock_cls):
+        runner = CliRunner()
+        result = runner.invoke(cli, ["narrative", "-c", "E02144", "-s", "not_a_section"])
+        assert result.exit_code != 0
+
+    def test_narrative_value_error(self, mock_cls):
+        instance = _async_client_mock()
+        instance.get_narrative = AsyncMock(side_effect=ValueError("Invalid EDINET code"))
+        mock_cls.return_value = instance
+        runner = CliRunner()
+        result = runner.invoke(cli, ["narrative", "-c", "INVALID", "-s", "mdna"])
+        assert result.exit_code != 0
+        assert "Error:" in result.output
+
+    def test_narrative_missing_code(self, mock_cls):
+        runner = CliRunner()
+        result = runner.invoke(cli, ["narrative", "-s", "mdna"])
+        assert result.exit_code != 0

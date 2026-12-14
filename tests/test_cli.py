@@ -334,3 +334,33 @@ class TestNarrativeCommand:
         runner = CliRunner()
         result = runner.invoke(cli, ["narrative", "-s", "mdna"])
         assert result.exit_code != 0
+
+    def test_narrative_api_error(self, mock_cls):
+        from edinet_mcp.client import EdinetAPIError
+
+        instance = _async_client_mock()
+        instance.get_narrative = AsyncMock(
+            side_effect=EdinetAPIError("EDINET API error for S100TEST: bad response")
+        )
+        mock_cls.return_value = instance
+        runner = CliRunner()
+        result = runner.invoke(cli, ["narrative", "-c", "E02144", "-s", "mdna"])
+        assert result.exit_code == 1
+        assert isinstance(result.exception, SystemExit)
+        assert "Error:" in result.output
+        assert "bad response" in result.output
+
+    def test_narrative_http_error(self, mock_cls):
+        import httpx
+
+        request = httpx.Request("GET", "https://api.edinet-fsa.go.jp")
+        instance = _async_client_mock()
+        instance.get_narrative = AsyncMock(
+            side_effect=httpx.ConnectError("connection refused", request=request)
+        )
+        mock_cls.return_value = instance
+        runner = CliRunner()
+        result = runner.invoke(cli, ["narrative", "-c", "E02144", "-s", "mdna"])
+        assert result.exit_code == 1
+        assert isinstance(result.exception, SystemExit)
+        assert "Error:" in result.output

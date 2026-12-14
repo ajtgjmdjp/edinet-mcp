@@ -433,7 +433,9 @@ def narrative(edinet_code: str, section: str, period: str | None, as_json: bool)
 
         edinet-mcp narrative -c E02144 -s mdna -p 2025 --json-output
     """
-    from edinet_mcp.client import EdinetClient
+    import httpx
+
+    from edinet_mcp.client import EdinetAPIError, EdinetClient
 
     async def _run() -> NarrativeSection | None:
         async with EdinetClient() as client:
@@ -441,7 +443,7 @@ def narrative(edinet_code: str, section: str, period: str | None, as_json: bool)
 
     try:
         result = asyncio.run(_run())
-    except ValueError as e:
+    except (ValueError, EdinetAPIError, httpx.HTTPError) as e:
         click.echo(f"Error: {e}", err=True)
         sys.exit(1)
 

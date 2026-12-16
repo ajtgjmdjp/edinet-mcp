@@ -163,6 +163,36 @@ class TestExtractPeriod:
         assert _extract_period({"context": "CurrentYearInstant"}) == "当期"
         assert _extract_period({"context": "Prior1YearDuration"}) == "前期"
 
+    def test_segment_member_context_returns_none(self) -> None:
+        """Segment information is not a statement figure (#29): the segment total
+        in MUFG's annual report S100YJQO uses this context."""
+        item = {"context": "CurrentYearDuration_jpcrp030000-asr_E03606-000TotalMember"}
+        assert _extract_period(item) is None
+
+    def test_member_context_returns_none_with_tsv_period(self) -> None:
+        item = {
+            "相対年度": "当期",
+            "コンテキストID": "CurrentYearDuration_jpcrp030000-asr_E03606-000TotalMember",
+        }
+        assert _extract_period(item) is None
+
+    def test_non_consolidated_tsv_row_keeps_its_period(self) -> None:
+        """Unchanged: the TSV path keeps 単体 rows (a filer with no consolidated
+        statements reports on NonConsolidatedMember)."""
+        item = {"相対年度": "当期", "コンテキストID": "CurrentYearDuration_NonConsolidatedMember"}
+        assert _extract_period(item) == "当期"
+
+    def test_only_the_period_before_is_prior(self) -> None:
+        """The five-year summary also tags Prior2Year to Prior4Year (#29)."""
+        assert _extract_period({"context": "Prior1YearInstant"}) == "前期"
+        assert _extract_period({"context": "Prior2YearDuration"}) is None
+        assert _extract_period({"context": "Prior4YearDuration"}) is None
+        assert _extract_period({"context": "Prior4YearInstant"}) is None
+
+    def test_quarterly_contexts(self) -> None:
+        assert _extract_period({"context": "Prior1YTDDuration"}) == "前期"
+        assert _extract_period({"context": "CurrentQuarterDuration"}) == "当期"
+
 
 # ---------------------------------------------------------------------------
 # Normalization
@@ -251,6 +281,40 @@ class TestNormalizeItems:
         ]
         result = _normalize_items(raw, "cash_flow", taxonomy)
         assert result[0]["科目"] == "営業活動によるキャッシュ・フロー"
+
+    def test_segment_total_is_not_a_statement_row(self) -> None:
+        """MUFG (S100YJQO, annual report for March 2026) has no consolidated
+        営業利益, so its segment total (2,365,383 million yen) showed as 営業利益 (#29)."""
+        taxonomy = _load_taxonomy()
+        raw = [
+            {
+                "element": "OperatingIncome",
+                "value": 2365383000000,
+                "context": "CurrentYearDuration_jpcrp030000-asr_E03606-000TotalMember",
+            },
+        ]
+        result = _normalize_items(raw, "income_statement", taxonomy)
+        assert "営業利益" not in [r["科目"] for r in result]
+
+    def test_five_year_summary_does_not_overwrite_prior(self) -> None:
+        """Chiba Bank (S100YDSE) showed the diluted EPS of four years before, 73.45,
+        as 前期, because Prior4YearDuration counted as prior and came last (#29)."""
+        taxonomy = _load_taxonomy()
+        raw = [
+            {
+                "element": "DilutedEarningsPerShareSummaryOfBusinessResults",
+                "value": 2.0,  # placeholder for the real prior-year figure
+                "context": "Prior1YearDuration",
+            },
+            {
+                "element": "DilutedEarningsPerShareSummaryOfBusinessResults",
+                "value": 73.45,
+                "context": "Prior4YearDuration",
+            },
+        ]
+        result = _normalize_items(raw, "income_statement", taxonomy)
+        row = next(r for r in result if r["科目"] == "潜在株式調整後1株当たり当期純利益")
+        assert row["前期"] == 2.0
 
     def test_ifrs_suffix_stripping_in_normalization(self) -> None:
         """IFRS suffixes should be stripped before matching taxonomy."""

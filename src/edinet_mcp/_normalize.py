@@ -14,6 +14,7 @@ Example output after normalization::
 
 from __future__ import annotations
 
+import re
 from importlib.resources import files as pkg_files
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any, cast
@@ -154,22 +155,36 @@ def _extract_value(item: dict[str, Any]) -> int | float | None:
     return None
 
 
+# "Prior1YearDuration", "Prior4YearInstant", "Prior1YTDDuration", "PriorYearDuration"
+_PRIOR_CONTEXT = re.compile(r"(?:Prior|Previous)(\d*)")
+
+
 def _extract_period(item: dict[str, Any]) -> PeriodLabel | None:
     """Determine the period label (当期 or 前期).
 
-    Checks EDINET TSV's ``相対年度`` column first, then falls back
-    to inspecting the XBRL context reference for Prior/Previous keywords.
+    A context with a dimension member other than ``NonConsolidatedMember``
+    (segment information, for example) returns ``None``. Otherwise checks
+    EDINET TSV's ``相対年度`` column first, then falls back to inspecting
+    the XBRL context reference for Prior/Previous keywords.
 
     Returns ``None`` for non-consolidated (単体) contexts so that
-    consolidated data is preferred by default.
+    consolidated data is preferred by default, and for periods older
+    than the prior one.
     """
+    ctx = str(item.get("context", item.get("コンテキストID", "")))
+
+    # A member other than the non-consolidated one marks a breakdown, not a
+    # statement figure: segment information uses contexts such as
+    # "CurrentYearDuration_jpcrp030000-asr_E03606-000TotalMember" (#29).
+    if "Member" in ctx.replace("NonConsolidatedMember", ""):
+        return None
+
     # EDINET TSV format
     period = str(item.get("相対年度", ""))
     if period in ("当期", "前期", "前々期"):
         return cast("PeriodLabel", period)
 
     # XBRL context-based detection
-    ctx = str(item.get("context", item.get("コンテキストID", "")))
 
     # Skip non-consolidated (単体) data — consolidated figures should
     # be used for companies that report both.  Companies without
@@ -177,7 +192,13 @@ def _extract_period(item: dict[str, Any]) -> PeriodLabel | None:
     if "NonConsolidatedMember" in ctx:
         return None
 
-    if "Prior" in ctx or "Previous" in ctx or "LastYear" in ctx:
+    # Only the period right before the current one is 前期: the five-year
+    # summary of an annual report also has Prior2Year to Prior4Year
+    # contexts, which are older (#29).
+    prior = _PRIOR_CONTEXT.search(ctx)
+    if prior:
+        return "前期" if prior.group(1) in ("", "1") else None
+    if "LastYear" in ctx:
         return "前期"
     return "当期"
 

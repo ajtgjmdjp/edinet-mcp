@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Segment totals and older periods showed as statement rows** (#29). A
+  context with a dimension member other than `NonConsolidatedMember` (such as
+  MUFG's segment total `CurrentYearDuration_jpcrp030000-asr_E03606-000TotalMember`)
+  is now skipped, and only a `Prior1` or unnumbered `Prior` context counts as
+  前期, so the five-year summary's `Prior2Year` to `Prior4Year` values no
+  longer overwrite it (Chiba Bank's diluted EPS showed the value of four years
+  before).
+
 ## [0.9.1] - 2026-11-29
 
 ### Fixed
